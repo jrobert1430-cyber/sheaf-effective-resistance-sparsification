@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this verification suite or manuscript, please cite it as below."
+title: "Finite-Precision Spectral and Cohomological Barriers in Cellular Sheaf Sparsification: Congruence-Wedin Bounds, Dense-Solver Walls, and Quantized Cycle-Holonomy Collapse"
+type: software
+version: "1.1.0"
+date-released: "2026-12-07"
+license:
+  - Apache-2.0
+  - CC-BY-4.0
+repository-code: "https://github.com/jrobert1430-cyber/sheaf-effective-resistance-sparsification"
+authors:
+  - family-names: "Roberts"
+    given-names: "Josh"
+keywords:
+  - cellular sheaves
+  - spectral sparsification
+  - effective resistance
+  - relative perturbation theory
+  - floating-point eigensolvers
+  - cycle holonomy
+  - quantization
+abstract: >-
+  Analytic proofs and reproducible numerical verification suite analyzing finite-precision
+  and quantization barriers for effective-resistance cellular sheaf sparsification (building on
+  Hansen-Ghrist 2019): factored coboundary leverage evaluation, constant-1 relative
+  Congruence-Wedin subspace bounds, the dense eigh O(u kappa^+) vs. factored LAPACK gesdd
+  O(u sqrt(kappa^+)) error hierarchy, entrywise quantized cycle-holonomy H^0 collapse, and
+  sufficient conditions and boundaries for spanning-tree gauge trivialization.

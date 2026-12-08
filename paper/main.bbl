@@ -1,0 +1,46 @@
+\providecommand{\bysame}{\leavevmode\hbox to3em{\hrulefill}\thinspace}
+\providecommand{\MR}{\relax\ifhmode\unskip\space\fi MR }
+% \MRhref is called by the amsart/book/proc definition of \MR.
+\providecommand{\MRhref}[2]{%
+  \href{http://www.ams.org/mathscinet-getitem?mr=#1}{#2}
+}
+\providecommand{\href}[2]{#2}
+\begin{thebibliography}{10}
+
+\bibitem{bamberger2025bundle}
+Jacob Bamberger, Federico Barbero, Xiaowen Dong, and Michael~M. Bronstein, \emph{Bundle neural networks for message diffusion on graphs}, International Conference on Learning Representations (ICLR), 2025.
+
+\bibitem{chung2012ranking}
+Fan Chung and Wenbo Zhao, \emph{Ranking and sparsifying a connection graph}, Algorithms and Models for the Web Graph (WAW 2012), Lecture Notes in Computer Science, vol. 7323, Springer, 2012, pp.~66--77.
+
+\bibitem{demmel1992jacobi}
+James~W. Demmel and Kre\v{s}imir Veseli\'c, \emph{Jacobi's method is more accurate than {QR}}, SIAM Journal on Matrix Analysis and Applications \textbf{13} (1992), no.~4, 1204--1245.
+
+\bibitem{drineas2012fast}
+Petros Drineas, Malik Magdon-Ismail, Michael~W. Mahoney, and David~P. Woodruff, \emph{Fast approximation of matrix coherence and statistical leverage}, Journal of Machine Learning Research \textbf{13} (2012), no.~111, 3475--3506.
+
+\bibitem{eisenstat1995relative}
+Stanley~C. Eisenstat and Ilse C.~F. Ipsen, \emph{Relative perturbation techniques for singular value problems}, SIAM Journal on Numerical Analysis \textbf{32} (1995), no.~6, 1972--1988.
+
+\bibitem{grover2026holonomy}
+Ankit Grover and R{\'e}mi Bourgerie, \emph{Do sheaf neural networks use holonomy? a measure--intervene--control study}, arXiv:2607.19514, 2026.
+
+\bibitem{hansen2019toward}
+Jakob Hansen and Robert Ghrist, \emph{Toward a spectral theory of cellular sheaves}, Journal of Applied and Computational Topology \textbf{3} (2019), no.~4, 315--358.
+
+\bibitem{li1998relative}
+Ren-Cang Li, \emph{Relative perturbation theory: {II}. eigenspace and singular subspace variations}, SIAM Journal on Matrix Analysis and Applications \textbf{20} (1998), no.~2, 471--492.
+
+\bibitem{osting2017spectral}
+Braxton Osting, Sourabh Palande, and Bei Wang, \emph{Spectral sparsification of simplicial complexes for clustering and label propagation}, Journal of Computational Geometry \textbf{11} (2020), no.~1, 176--211.
+
+\bibitem{ribeiro2026sheaf}
+Andr{\'e} Ribeiro, Germano Barcelos, Amauri~H. Souza, Diego Mesquita, and Ana~Luiza Ten{\'o}rio, \emph{Mitigating over-squashing without rewiring: A sheaf effective resistance perspective}, Advances in Neural Information Processing Systems (NeurIPS), 2026.
+
+\bibitem{spielman2011graph}
+Daniel~A. Spielman and Nikhil Srivastava, \emph{Graph sparsification by effective resistances}, SIAM Journal on Computing \textbf{40} (2011), no.~6, 1913--1926.
+
+\bibitem{tropp2012user}
+Joel~A. Tropp, \emph{User-friendly tail bounds for sums of random matrices}, Foundations of Computational Mathematics \textbf{12} (2012), no.~4, 389--434.
+
+\end{thebibliography}

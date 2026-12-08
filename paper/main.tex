@@ -1,0 +1,221 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.95in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={Finite-Precision Spectral and Cohomological Barriers in Cellular Sheaf Sparsification: Congruence-Wedin Bounds, Dense-Solver Walls, and Quantized Cycle-Holonomy Collapse},
+  pdfauthor={Josh Roberts}
+}
+\usepackage[expansion=false]{microtype}
+\usepackage{enumitem}
+\emergencystretch=1.5em
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\SO}{\mathrm{SO}}
+\newcommand{\GL}{\mathrm{GL}}
+\newcommand{\Orth}{\mathrm{O}}
+
+\title{\textbf{Finite-Precision Spectral and Cohomological Barriers}\\
+\large\textbf{in Cellular Sheaf Sparsification: Congruence-Wedin Bounds,}\\
+\large\textbf{Dense-Solver Walls, and Quantized Cycle-Holonomy Collapse}}
+\author{Josh Roberts}
+\date{December 7, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Effective-resistance sparsification of cellular sheaf Laplacians was established by Hansen and Ghrist~\cite[Theorem~6.4]{hansen2019toward} (extending~\cite{chung2012ranking,osting2017spectral}). We analyze the numerical linear algebra and quantization barriers governing which spectral and cohomological invariants survive in finite precision.
+First, whenever $\widetilde{L} = L_{\mathcal{F}}^{1/2}(I + \Delta)L_{\mathcal{F}}^{1/2}$ satisfies $\|\Delta\|_2 < 1$, we give a direct proof that $\ker(\widetilde{L}) = H^0(\mathcal{F})$ identically and every separated bottom-$r$ nonzero invariant subspace obeys the $\kappa^+(L_{\mathcal{F}})$-free constant-1 bound $\|\sin\Theta(V_1, \widetilde{U}_1)\|_2 \le \|\Delta\|_2 / (\sqrt{1 - \|\Delta\|_2}\,\eta_{\mathrm{rel}}(\tilde{\lambda}_{k+r}, \lambda_{k+r+1}))$, verified on 500/500 PSD operators ($\kappa^+$ up to $1.5\times 10^{12}$).
+Second, we expose a two-tier floating-point solver wall: forming $\widetilde{L} = \widetilde{B}^T\widetilde{B}$ and calling dense \texttt{binary64 eigh} leaks the Fiedler subspace into $H^0(\mathcal{F})$ by $O(u\kappa^+)$ ($80$--$107\times$ breaches at $\kappa^+ \sim 10^9$), whereas factored coboundary SVD (LAPACK \texttt{gesdd}, computing $\ell_e = \|U_e\|_F^2$ without squaring) stays stable up to $\kappa^+ \approx 3.2\times 10^{13}$ ($d=2$) before hitting $O(u\sqrt{\kappa^+})$ drift.
+Third, on cyclic $d \ge 2$ connection sheaves, entrywise $b$-bit quantization collapses $\dim H^0 \to 0$ across 20/20 flat benchmarks ($\beta_1 \le 38$). Spanning-tree gauge trivialization (storing $n_v$ unquantized frames) suffices to preserve $\dim H^0$ whenever all chord holonomies lie on the grid (preserving the full spectrum for $\Orth(d)$ gauges), while failing in both directions on generic non-flat partial-$H^0$ sheaves.
+
+\medskip
+\noindent\textbf{MSC 2020:} 65F15, 05C50, 55N30, 65G50.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Spectral graph sparsification via effective-resistance sampling~\cite{spielman2011graph} approximates a weighted graph Laplacian $L_G$ by a sparse subgraph $\widetilde{L}_G$ preserving all quadratic forms within $(1 \pm \varepsilon)$. Lifting graphs to cellular sheaves $\mathcal{F}$ over $G = (V, E)$ with $d$-dimensional vertex and edge stalks $\mathcal{F}(v) = \mathcal{F}(e) = \R^d$ and restriction maps $F_{e \trianglelefteq u} \in \R^{d \times d}$ replaces $L_G$ with the positive semidefinite sheaf Hodge Laplacian $L_{\mathcal{F}} = \delta_{\mathcal{F}}^T W \delta_{\mathcal{F}}$~\cite{hansen2019toward}.
+
+Hansen and Ghrist~\cite[Theorem~6.4, \S6.1]{hansen2019toward} already established multiplicative effective-resistance sparsification for cellular sheaves (building on connection-graph sparsification~\cite{chung2012ranking} and simplicial sparsification~\cite{osting2017spectral}): sampling cells proportionally to $\tr R_{\mathrm{eff}}(e) = \tr(B_e^T L_{\mathcal{F}}^+ B_e)$ yields $(1-\varepsilon)L_{\mathcal{F}} \preceq \widetilde{L} \preceq (1+\varepsilon)L_{\mathcal{F}}$ with $O(\varepsilon^{-2} N \log N)$ samples via Tropp's matrix Chernoff bound~\cite{tropp2012user}. Recent work applies sheaf effective resistance to GNN over-squashing~\cite{ribeiro2026sheaf} (building on~\cite{hansen2019toward}), analyzes flat-bundle trivialization $L_{\mathcal{F}} = O^T (L_G \otimes I_d) O$ in Bundle Neural Networks~\cite{bamberger2025bundle}, and studies cycle holonomy in sheaf neural networks~\cite{grover2026holonomy}.
+
+Our contribution is strictly numerical-analytic and complementary to~\cite{hansen2019toward}: \emph{when we compute leverage scores, solve for low-frequency subspaces, or quantize a cellular sheaf in finite precision, which spectral and cohomological invariants survive, and which collapse?} Specifically, we contribute:
+\begin{enumerate}[label=(\roman*),leftmargin=2em]
+  \item a direct proof of the $\kappa^+(L_{\mathcal{F}})$-free constant-1 relative Congruence-Wedin subspace bound (Theorem~\ref{thm:congruence-wedin}) together with factored coboundary leverage evaluation $\ell_e = \|U_e\|_F^2$ (Remark~\ref{rem:factored-leverage}),
+  \item empirical characterization of the two-tier floating-point solver hierarchy---dense \texttt{eigh} $O(u\kappa^+)$ leakage into $H^0$ vs.\ factored LAPACK \texttt{gesdd} $O(u\sqrt{\kappa^+})$ drift---as a numerically stable (though $O(md N^2)$ dense-SVD, not asymptotically faster) alternative to explicit squaring, and
+  \item analysis of $d \ge 2$ entrywise quantized cycle-holonomy collapse and the exact sufficiency scope, $\Orth(d)$ vs.\ $\GL(d)$ spectral distinction, and frame-storage trade-off of spanning-tree gauge trivialization (Proposition~\ref{prop:cycle-collapse}, Theorem~\ref{thm:gauge-rescue}).
+\end{enumerate}
+
+\section{Factored Leverage Evaluation and Constant-1 Congruence-Wedin}
+\label{sec:congruence-wedin}
+
+Let $\mathcal{F}$ be a cellular sheaf on a connected simple graph $G = (V, E)$ with $|V| = n_v$, $|E| = m$, stalk dimension $d \ge 1$, positive edge weights $w_e > 0$, and weighted coboundary matrix $B := W^{1/2}\delta_{\mathcal{F}} \in \R^{md \times n_v d}$ whose $e$-th row block is $B_e^T \in \R^{d \times n_v d}$ acting by $(B_e^T x) = \sqrt{w_e}(F_{e\trianglelefteq u} x_u - F_{e\trianglelefteq v} x_v)$ on $e = (u, v)$. The sheaf Laplacian is $L_{\mathcal{F}} = B^T B = \sum_{e \in E} B_e B_e^T$, with harmonic kernel $H^0(\mathcal{F}) = \ker(L_{\mathcal{F}}) = \ker(B)$ of dimension $k$, nonzero eigenvalues $0 < \lambda_{k+1} \le \cdots \le \lambda_N$ ($N = n_v d$), and pseudocondition number $\kappa^+(L_{\mathcal{F}}) := \lambda_N / \lambda_{k+1}$.
+
+\begin{remark}[Factored Block-Leverage Identity]
+\label{rem:factored-leverage}
+Applying the standard SVD leverage-score identity~\cite{drineas2012fast} to the thin SVD $B = U \Sigma V^T$ restricted to its $R := \rank(L_{\mathcal{F}}) = N - k$ nonzero singular values (with $U \in \R^{md \times R}$ partitioned into $d \times R$ edge blocks $U_e$) gives
+\begin{equation}
+\label{eq:block-leverage}
+  \ell_e \;:=\; \tr\bigl(B_e^T L_{\mathcal{F}}^+ B_e\bigr) \;=\; \|U_e\|_F^2, \qquad \sum_{e \in E} \ell_e \;=\; \|U\|_F^2 \;=\; \rank(L_{\mathcal{F}}),
+\end{equation}
+since $L_{\mathcal{F}}^+ = V\Sigma^{-2}V^T$ implies $B_e^T L_{\mathcal{F}}^+ B_e = U_e U_e^T$. This avoids squaring condition numbers into $L_{\mathcal{F}}^+$ (at dense thin-SVD cost $O(md N^2)$, providing numerical stability rather than speed over nearly-linear JL solvers). By Hansen--Ghrist~\cite[Theorem~6.4]{hansen2019toward} and Tropp~\cite{tropp2012user}, i.i.d.\ sampling of $q = O((N/\varepsilon^2)\log N)$ edges with probabilities $p_e = \ell_e / R$ and reweighting by $(q p_e)^{-1/2}$ produces $\widetilde{B}$ and $\widetilde{L} = \widetilde{B}^T\widetilde{B}$ satisfying, with high probability,
+\begin{equation}
+\label{eq:congruence}
+  \widetilde{L} \;=\; L_{\mathcal{F}}^{1/2}(I + \Delta) L_{\mathcal{F}}^{1/2}, \qquad \|\Delta\|_2 \le \varepsilon < 1,
+\end{equation}
+where $\Delta$ is symmetric and supported on $\operatorname{range}(L_{\mathcal{F}})$.
+\end{remark}
+
+\begin{theorem}[Exact $H^0$ Preservation and Constant-1 Relative Congruence-Wedin Bound]
+\label{thm:congruence-wedin}
+Whenever a sparsifier $\widetilde{L}$ satisfies~\eqref{eq:congruence} with $\|\Delta\|_2 < 1$:
+\begin{enumerate}[label=(\arabic*),leftmargin=2em]
+  \item \textbf{Exact Harmonic Cohomology Preservation:} $\ker(\widetilde{L}) = \ker(L_{\mathcal{F}}) = H^0(\mathcal{F})$ identically, i.e., $\sin\Theta(H^0(\mathcal{F}), \widetilde{H}^0) = 0$.
+  \item \textbf{Constant-1 Relative Congruence-Wedin Subspace Bound:} Let $V_1 \in \R^{N \times r}$ span the bottom-$r$ nonzero invariant subspace of $L_{\mathcal{F}}$ ($\lambda_{k+1}, \dots, \lambda_{k+r}$) and $\widetilde{U}_1 \in \R^{N \times r}$ span the corresponding bottom-$r$ nonzero invariant subspace of $\widetilde{L}$ ($\tilde{\lambda}_{k+1}, \dots, \tilde{\lambda}_{k+r}$). Whenever strict separation $\tilde{\lambda}_{k+r} < \lambda_{k+r+1}$ holds (guaranteed if $\|\Delta\|_2 < \frac{\lambda_{k+r+1} - \lambda_{k+r}}{\lambda_{k+r+1} + \lambda_{k+r}}$), the spectral-norm canonical angle satisfies
+  \begin{equation}
+  \label{eq:rel-wedin}
+    \bigl\|\sin\Theta(V_1, \widetilde{U}_1)\bigr\|_2 \;\le\; \frac{\|\Delta\|_2}{\sqrt{1 - \|\Delta\|_2}\;\eta_{\mathrm{rel}}(\tilde{\lambda}_{k+r},\, \lambda_{k+r+1})},
+    \qquad \eta_{\mathrm{rel}}(a, b) := \sqrt{\frac{b}{a}} - \sqrt{\frac{a}{b}},
+  \end{equation}
+  with leading constant $1$, independent of $\lambda_N$ and $\kappa^+(L_{\mathcal{F}})$ (cf.~\cite{eisenstat1995relative,li1998relative}).
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+For (1), $I + \Delta \succeq (1 - \|\Delta\|_2) I \succ 0$ on $\operatorname{range}(L_{\mathcal{F}})$ gives $(1 - \|\Delta\|_2) x^T L_{\mathcal{F}} x \le x^T \widetilde{L} x \le (1 + \|\Delta\|_2) x^T L_{\mathcal{F}} x$, so $\ker(\widetilde{L}) = \ker(L_{\mathcal{F}})$.
+For (2), restrict to $\operatorname{range}(L_{\mathcal{F}})$ and let $V_2$ span the orthogonal complement of $V_1$ inside $\operatorname{range}(L_{\mathcal{F}})$ with diagonal eigenvalue matrix $\Lambda_2 \succeq \lambda_{k+r+1} I$, while $\widetilde{L}\widetilde{U}_1 = \widetilde{U}_1 \widetilde{\Lambda}_1$ with $\widetilde{\Lambda}_1 \preceq \tilde{\lambda}_{k+r} I$. Since $\widetilde{U}_1 \perp \ker(L_{\mathcal{F}})$, $\|\sin\Theta(V_1, \widetilde{U}_1)\|_2 = \|V_2^T \widetilde{U}_1\|_2 =: \|X\|_2$. Set $Z := (I + \Delta)^{1/2} L_{\mathcal{F}}^{1/2} \widetilde{U}_1 \widetilde{\Lambda}_1^{-1/2}$; then $Z^T Z = \widetilde{\Lambda}_1^{-1/2} \widetilde{U}_1^T \widetilde{L} \widetilde{U}_1 \widetilde{\Lambda}_1^{-1/2} = I_r$, so $\|Z\|_2 = 1$. Using $L_{\mathcal{F}}^{1/2}(I + \Delta)L_{\mathcal{F}}^{1/2}\widetilde{U}_1 = \widetilde{U}_1\widetilde{\Lambda}_1$ and multiplying on the left by $V_2^T$ gives
+\[
+  \Lambda_2^{1/2} X \widetilde{\Lambda}_1^{-1/2} - \Lambda_2^{-1/2} X \widetilde{\Lambda}_1^{1/2}
+  \;=\; V_2^T\bigl((I + \Delta)^{-1/2} - (I + \Delta)^{1/2}\bigr) Z
+  \;=\; -V_2^T \Delta(I + \Delta)^{-1/2} Z.
+\]
+Right-multiplying by $\widetilde{\Lambda}_1^{1/2}$ and left-multiplying by $\Lambda_2^{-1/2}$ gives $X - \Lambda_2^{-1} X \widetilde{\Lambda}_1 = -\Lambda_2^{-1/2} V_2^T \Delta(I+\Delta)^{-1/2} Z \widetilde{\Lambda}_1^{1/2}$. Because $\tilde{\lambda}_{k+r} < \lambda_{k+r+1}$, taking spectral norms yields
+\begin{multline*}
+  \Bigl(\sqrt{\tfrac{\lambda_{k+r+1}}{\tilde{\lambda}_{k+r}}} - \sqrt{\tfrac{\tilde{\lambda}_{k+r}}{\lambda_{k+r+1}}}\Bigr)\|X\|_2
+  \;\le\; \bigl\|\Lambda_2^{1/2} X \widetilde{\Lambda}_1^{-1/2} - \Lambda_2^{-1/2} X \widetilde{\Lambda}_1^{1/2}\bigr\|_2 \\
+  \;\le\; \bigl\|\Delta(I + \Delta)^{-1/2}\bigr\|_2
+  \;\le\; \frac{\|\Delta\|_2}{\sqrt{1 - \|\Delta\|_2}},
+\end{multline*}
+which divides cleanly to~\eqref{eq:rel-wedin}.
+\end{proof}
+
+\section{Dual Finite-Precision Walls and Spanning-Tree Gauge Scope}
+\label{sec:walls}
+
+\paragraph{Wall 1: Dense \texttt{eigh} $O(u \kappa^+(L_{\mathcal{F}}))$ Breach vs.\ Factored LAPACK \texttt{gesdd}.}
+Explicitly squaring $\widetilde{L} = \widetilde{B}^T \widetilde{B}$ and calling dense symmetric \texttt{eigh} in unit roundoff $u$ introduces an additive backward error $\|E\|_2 = O(u \|\widetilde{L}\|_2)$ that is not congruent to $L_{\mathcal{F}}$. By Davis--Kahan on the gap $\lambda_{k+1} - 0$, the Fiedler subspace leaks into $H^0(\mathcal{F})$ by $O(u \kappa^+(L_{\mathcal{F}}))$, breaching~\eqref{eq:rel-wedin} whenever $u \kappa^+ \gtrsim \varepsilon / \eta_{\mathrm{rel}}$. Computing right singular vectors directly via factored coboundary SVD (LAPACK divide-and-conquer \texttt{gesdd} via \texttt{numpy.linalg.svd}) avoids squaring and reduces amplification to $O(u \sqrt{\kappa^+})$ (extending stability by 6--8 orders of magnitude in binary64, breaching the bound at $\kappa^+ \approx 3.2\times 10^{13}$ for $d=2$ in Table~\ref{tab:dumbbell}). Full $O(u)$ relative accuracy past $\kappa^+ \gtrsim u^{-2}$ requires scaled one-sided Jacobi SVD under Demmel--Veseli\'c's well-conditioned column-scaled factor hypothesis~\cite{demmel1992jacobi}.
+
+\paragraph{Wall 2: $d \ge 2$ Quantized Cycle-Holonomy Collapse and Spanning-Tree Gauge Scope.}
+For an invertible connection sheaf ($F_{e \trianglelefteq u} \in \GL(d)$) on a connected graph $G$ with $\beta_1 = |E| - |V| + 1 \ge 1$, pick a spanning tree $T \subseteq E$ rooted at $r \in V$ and propagate vertex gauge frames $g_u \in \GL(d)$ along $T$ via $g_v = F_{e \trianglelefteq v}^{-1} F_{e \trianglelefteq u} g_u$ ($g_r = I_d$), normalizing each edge stalk by $(F_{e\trianglelefteq v} g_v)^{-1}$. Every tree edge becomes $(I_d, I_d)$ and every chord $e \in E \setminus T$ carries the fundamental cycle holonomy $H_e \in \GL(d)$. For flat orthogonal bundles, this is the flat-bundle trivialization $L_{\mathcal{F}} = O^T(L_G \otimes I_d)O$~\cite{bamberger2025bundle}.
+
+\begin{proposition}[Cycle-Holonomy Collapse Criterion]
+\label{prop:cycle-collapse}
+Let $\hat{\mathcal{F}}$ be an invertible $d$-dimensional connection sheaf on a cycle $C_n$ with quantized edge maps and fundamental cycle holonomy $\hat{H} \in \GL(d)$. Then $\dim H^0(\hat{\mathcal{F}}) = \dim\ker(\hat{H} - I_d)$; in particular, whenever entrywise quantization perturbs $\hat{H}$ so that $1 \notin \operatorname{spec}(\hat{H})$ (i.e., $\det(\hat{H} - I_d) \neq 0$), $\dim H^0(\hat{\mathcal{F}}) = 0$ and $\sigma_{\min}(\hat{\delta}_{\mathcal{F}}) > 0$.
+\end{proposition}
+\begin{proof}
+A global section $x \in \ker(\hat{\delta}_{\mathcal{F}})$ is uniquely determined by $x_r$ via parallel transport along the $n-1$ tree edges, and the closing chord imposes $(\hat{H} - I_d) x_r = 0$.
+\end{proof}
+
+\begin{theorem}[Sufficient Condition, Gauge Distinction, and Boundaries of Tree-Gauge Rescue]
+\label{thm:gauge-rescue}
+Let $\mathcal{F}$ be an invertible $d$-dimensional connection sheaf ($d \ge 2$) on a connected graph $G$ with $\beta_1 \ge 1$, quantized entrywise onto a signed symmetric $b$-bit grid $\delta_b\mathbb{Z}$ with $\delta_b = 1 / (2^{b-1} - 1)$ (so $\{-1, 0, +1\} \subset \delta_b\mathbb{Z}$ for all $b \ge 2$).
+\begin{enumerate}[label=(\arabic*),leftmargin=2em]
+  \item \textbf{Sufficient Condition for Exact $H^0$ Preservation:} If, in the chosen root frame $g_r$, every fundamental cycle holonomy $H_e$ ($e \in E \setminus T$) has entries in $\delta_b\mathbb{Z}$, then spanning-tree gauge trivialization followed by $b$-bit quantization introduces zero error on every edge and preserves $\dim H^0(\mathcal{F})$ identically. In particular, this holds for every \emph{flat} connection sheaf ($H_e = I_d$, for any $g_r$) and every \emph{signed-permutation} holonomy sheaf ($H_e \in B_d \subset \Orth(d)$) in a canonical root frame.
+  \item \textbf{$\Orth(d)$ vs.\ $\GL(d)$ Invariance and Storage Trade-Off:} When the vertex gauges $g_u$ and edge-stalk normalizers are orthogonal ($\Orth(d)$ connection sheaves), gauging is an orthogonal similarity on $L_{\mathcal{F}}$ preserving the full spectrum, Fiedler subspaces, and leverage scores; for general $\GL(d)$ gauges, the coboundary changes by non-orthogonal congruence preserving only $\dim H^0$ (Sylvester inertia), not the nonzero spectrum. Recovering the original restriction maps requires storing $n_v$ unquantized vertex frames ($n_v d^2$ full-precision entries, trading $O(|E|d^2)$ quantized edges for $O(|V|d^2)$ full-precision vertex frames).
+  \item \textbf{Non-Flat Partial-$H^0$ Failure Boundary:} Off-grid chord holonomies need not collapse $\dim H^0$ (for example, axis-aligned $R_z(\theta)$ keeps $\dim H^0 = 1$ under entrywise quantization because its $z$-axis row and column lie in $\{0, 1\}$), whereas there exist non-flat partial-$H^0$ sheaves (such as tilted $\SO(3)$ in Section~\ref{sec:experiments}) for which quantization or discrete snapping after gauging alters $\dim H^0$ in either direction ($1 \to 3$ or $1 \to 0$).
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Vertex gauging $x_u = g_u y_u$ and edge-stalk rescaling act on $\delta_{\mathcal{F}}$ by invertible block-diagonal left/right multiplication, preserving $\dim\ker(\delta_{\mathcal{F}}) = \dim H^0(\mathcal{F})$ (and preserving the singular values of $\delta_{\mathcal{F}}$ when both block-diagonal factors are orthogonal). Because tree edges $(I_d, I_d)$ lie in $\{0, 1\} \subset \delta_b\mathbb{Z}$, having every $H_e \in (\delta_b\mathbb{Z})^{d\times d}$ implies zero quantization error on all edges, hence an identical sheaf and kernel. Part~(3) is witnessed explicitly in Section~\ref{sec:experiments}.
+\end{proof}
+
+\section{Empirical Verification and Boundary Counterexamples}
+\label{sec:experiments}
+
+All results are reproduced by \texttt{\small verify/verify\_\allowbreak sheaf\_\allowbreak sparsification.py}.
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{500 Random Ill-Conditioned PSD Operators (Synthetic Congruence, median $\kappa^+ = 1.83\times 10^{11}$, max $\kappa^+ = 1.48\times 10^{12}$):} 500/500 satisfy~\eqref{eq:rel-wedin} across all four ranks $r \in \{1, 2, 3, 5\}$, with worst-case $\max(\|\sin\Theta\|_2 / \text{bound}) = 0.466, 0.384, 0.487, 0.476 \le 1.0$.
+  \item \textbf{Multi-Scale Dumbbell Sheaves (Synthetic Congruence $\|\Delta\|_2 = 10^{-3}$, Table~\ref{tab:dumbbell}):} Dense \texttt{binary64 eigh} breaches~\eqref{eq:rel-wedin} by $79.9\times$ ($d=1$) and $107.1\times$ ($d=2$) at $w = 10^{-8}$ ($\kappa^+ \sim 10^9$) via Fiedler leakage into $H^0$, failing completely ($\sin = 0.65$--$0.72$) at $w = 10^{-15}$. Factored coboundary SVD (LAPACK \texttt{gesdd}) stays within the bound through $w = 10^{-15}$ for $d=1$, while on $d=2$ it breaches slightly ($1.09\times$) at $w = 10^{-12}$ ($\kappa^+ = 3.2\times 10^{13}$) and hits its secondary $O(u\sqrt{\kappa^+})$ kernel drift ($8.47\times 10^{-9}$) at $w = 10^{-15}$ (still $8.4\times 10^7\times$ sharper than dense \texttt{eigh}).
+  \item \textbf{Simple-Graph Factored Block-Leverage Sampling:} On canonicalized simple flat $\SO(d)$ sheaves with $(|V|, d, |E|)$ equal to $(12, 2, 63)$, $(20, 2, 139)$, $(40, 2, 453)$, and $(25, 3, 225)$, factored SVD leverage scores satisfy $|\sum_e \ell_e - \rank(L_{\mathcal{F}})| \le 1.4\times 10^{-14}$. Sampling $q \in \{240, 480, 960, 720\}$ edges i.i.d.\ with replacement (verifying the $O((N/\varepsilon^2)\log N)$ concentration regime rather than edge-count compression at small $|V|$) satisfies $\|\Delta\|_2 < 1$ and preserves exact $\dim H^0 = d$ in 30/30 trials per graph, with median empirical distortions $\varepsilon_{\mathrm{emp}} = 0.356, 0.372, 0.443, 0.348$ (max $\le 0.581$). Undersampling $q = |V| - 2 < \rank/d$ deterministically creates ghost sections ($\dim\ker = 4, 6, 20, 9 > d$, CX-B).
+  \item \textbf{Quantized Cycle-Holonomy Collapse and Gauge Rescue (Table~\ref{tab:quant}):} Empirically across 20 flat topology$\times$bit-width pairs ($b \in \{3,4,6,8\}$, $C_4$, $C_8$, $4\times 4$ $\SO(2)$/$\SO(3)$ grids, and $\mathrm{ER}(20)$ with $\beta_1 = 38$), raw entrywise quantization collapses $\dim H^0 \to 0$ in 20/20 cases (even at 8 bits), while spanning-tree gauge restores exact $\dim H^0 = d$ ($\sigma_{\min} \le 5.0\times 10^{-16}$) in 20/20 cases. On a non-flat $\SO(3)$ $C_4$ sheaf with $90^\circ$ $z$-axis holonomy ($\dim H^0 = 1$) in randomized non-root gauges, raw 4-bit quantization collapses $\dim H^0: 1 \to 0$ while canonical-root tree gauge preserves $\dim H^0 = 1$.
+  \item \textbf{Boundary Counterexamples:} (CX-A) Eigenvalue crossing ($\tilde{\lambda}_2 = 1.001 > \lambda_3 = 1.0005$, $\eta_{\mathrm{rel}} = -5\times 10^{-4} < 0$) swaps Fiedler with $\sin\theta = 1.0000$; (CX-D) On a non-flat tilted $\SO(3)$ sheaf ($\dim H^0 = 1$), snapping a $0.08$~rad chord to $I_3$ spuriously inflates $\dim H^0: 1 \to 3$, while 4-bit quantization of a $0.55$~rad chord collapses $\dim H^0: 1 \to 0$.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Multi-scale dumbbell sheaves under synthetic congruence perturbation ($\|\Delta\|_2 = 10^{-3}$): factored coboundary SVD (LAPACK \texttt{gesdd}) vs.\ dense \texttt{binary64 eigh} (showing $H^0$ leakage) and equal-norm additive perturbation.}
+\label{tab:dumbbell}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}rrrrrrrrr@{}}
+\toprule
+$d$ & $w$ & $\kappa^+(L_{\mathcal{F}})$ & Factored $\sin(H^0)$ & Factored $\sin(V_f)$ & Bound~\eqref{eq:rel-wedin} & Dense64 $\sin(V_f)$ & Dense64 / Bnd & Additive \\
+\midrule
+1 & $10^{-4}$ & $5.00\times 10^{5}$ & $3.15\times 10^{-16}$ & $7.91\times 10^{-7}$ & $1.41\times 10^{-6}$ & $7.91\times 10^{-7}$ & $0.6\times$ & 0.181 \\
+1 & $10^{-8}$ & $5.00\times 10^{9}$ & $1.31\times 10^{-15}$ & $7.19\times 10^{-9}$ & $1.41\times 10^{-8}$ & $1.13\times 10^{-6}$ & $\mathbf{79.9\times}$ & 0.819 \\
+1 & $10^{-12}$ & $5.00\times 10^{13}$ & $9.79\times 10^{-14}$ & $5.03\times 10^{-11}$ & $1.42\times 10^{-10}$ & $5.39\times 10^{-3}$ & $3.8\times 10^{7}\times$ & 0.999 \\
+1 & $10^{-15}$ & $5.00\times 10^{16}$ & $8.36\times 10^{-13}$ & $1.82\times 10^{-12}$ & $4.47\times 10^{-12}$ & $6.47\times 10^{-1}$ & $1.4\times 10^{11}\times$ & 0.511 \\
+\midrule
+2 & $10^{-4}$ & $3.20\times 10^{5}$ & $4.11\times 10^{-14}$ & $1.01\times 10^{-6}$ & $1.77\times 10^{-6}$ & $1.01\times 10^{-6}$ & $0.6\times$ & 0.779 \\
+2 & $10^{-8}$ & $3.20\times 10^{9}$ & $2.30\times 10^{-12}$ & $8.31\times 10^{-9}$ & $1.77\times 10^{-8}$ & $1.90\times 10^{-6}$ & $\mathbf{107.1\times}$ & 0.978 \\
+2 & $10^{-12}$ & $3.20\times 10^{13}$ & $1.71\times 10^{-10}$ & $1.93\times 10^{-10}$ & $1.77\times 10^{-10}$ & $2.86\times 10^{-2}$ & $1.6\times 10^{8}\times$ & 0.571 \\
+2 & $10^{-15}$ & $3.20\times 10^{16}$ & $8.47\times 10^{-9}$ & $8.47\times 10^{-9}$ & $5.59\times 10^{-12}$ & $7.16\times 10^{-1}$ & $1.3\times 10^{11}\times$ & 0.948 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Entrywise symmetric quantization ($b \in \{4, 8\}$ bits) collapses $\dim H^0 \to 0$ on flat $\SO(d)$ sheaves across all tested $\beta_1 \ge 1$ topologies, while spanning-tree gauge trivialization rescues exact $\dim H^0 = d$.}
+\label{tab:quant}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Topology & $d$ & $\beta_1$ & Bits & Exact $\dim H^0$ & Raw Quant $\dim H^0$ ($\sigma_{\min}$) & Gauge+Quant $\dim H^0$ ($\sigma_{\min}$) \\
+\midrule
+$C_4$ ($\SO(2)$) & 2 & 1 & 4 & 2 & 0 ($3.94\times 10^{-2}$) & 2 ($4.44\times 10^{-17}$) \\
+$C_4$ ($\SO(2)$) & 2 & 1 & 8 & 2 & 0 ($5.11\times 10^{-4}$) & 2 ($4.44\times 10^{-17}$) \\
+$4\times 4$ Grid ($\SO(2)$) & 2 & 9 & 4 & 2 & 0 ($3.84\times 10^{-2}$) & 2 ($1.88\times 10^{-16}$) \\
+$4\times 4$ Grid ($\SO(3)$) & 3 & 9 & 4 & 3 & 0 ($4.03\times 10^{-2}$) & 3 ($1.65\times 10^{-16}$) \\
+$\mathrm{ER}(20)$ ($\SO(2)$) & 2 & 38 & 4 & 2 & 0 ($7.13\times 10^{-2}$) & 2 ($5.03\times 10^{-16}$) \\
+$\mathrm{ER}(20)$ ($\SO(2)$) & 2 & 38 & 8 & 2 & 0 ($4.20\times 10^{-3}$) & 2 ($5.03\times 10^{-16}$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Complementing Hansen--Ghrist's effective-resistance sheaf sparsification guarantee~\cite{hansen2019toward}, multiplicative congruence sparsifiers enjoy $\kappa^+(L_{\mathcal{F}})$-free constant-1 relative Congruence-Wedin stability and exact $H^0(\mathcal{F})$ preservation in exact arithmetic. Achieving these guarantees in finite precision requires operating on the factored coboundary $\widetilde{B}$ rather than squaring into $\widetilde{L} = \widetilde{B}^T\widetilde{B}$, and accounting for cycle holonomy and vertex-frame storage when quantizing $d \ge 2$ connection sheaves.
+
+\paragraph{Code Availability.}
+All numerical verification routines and receipts are publicly archived at \url{https://github.com/jrobert1430-cyber/sheaf-effective-resistance-sparsification}.
+
+\section*{AI-Assistance and Reproducible Verification Disclosure}
+
+Portions of the numerical-algebraic exploration, verification scripting, and manuscript preparation were assisted by custom locally trained reasoning models and an automated verification harness developed by the author, alongside general-purpose large language model assistants (Gemini and Claude). All proofs in this paper are self-contained and analytically checkable by hand, and every random PSD stress test, dumbbell-sheaf benchmark, simple-graph sampling trial, and quantized holonomy check is independently reproduced by \texttt{\small verify/verify\_\allowbreak sheaf\_\allowbreak sparsification.py}; none of these models or tools are required to verify any result in the paper.
+
+{\small
+\bibliographystyle{amsplain}
+\bibliography{references}
+}
+\end{document}
